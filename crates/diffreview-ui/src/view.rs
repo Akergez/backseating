@@ -37,6 +37,12 @@ use crate::{
 /// How far a page move goes.
 const PAGE: usize = 20;
 
+/// How wide the coloured stripe beside an added or removed line is. A
+/// changed line is marked by that stripe alone: its text keeps the plain
+/// background, and only the syntax colours and the `+`/`-` marker say what
+/// happened to it.
+const STRIPE: f32 = 3.;
+
 pub struct ReviewView {
     backend: Rc<dyn ReviewBackend>,
     options: ReviewOptions,
@@ -815,6 +821,8 @@ impl ReviewView {
             return base
                 .bg(theme.warning.opacity(0.12))
                 .pl(number_width * 2. + marker_width)
+                // A line has a stripe here; a note keeps the same margin.
+                .child(stripe(Hsla::transparent_black()))
                 .child(
                     div()
                         .flex_none()
@@ -837,12 +845,7 @@ impl ReviewView {
                         .text_color(theme.muted_foreground)
                         .child(number.map(|number| number.to_string()).unwrap_or_default())
                 };
-                let (background, marker) = match line.kind {
-                    LineKind::Add => (Some(theme.success.opacity(0.14)), "+"),
-                    LineKind::Remove => (Some(theme.danger.opacity(0.14)), "-"),
-                    LineKind::Hunk => (Some(theme.info.opacity(0.10)), ""),
-                    LineKind::Context => (None, " "),
-                };
+                let (background, marker, stripe_color) = line_marks(line.kind, &theme);
                 let text = highlight::display_text(&line.text);
                 let styles = match &self.highlights {
                     Some(cached) if cached.file == self.file => {
@@ -852,6 +855,7 @@ impl ReviewView {
                 };
                 base.when_some(background, |row, background| row.bg(background))
                     .when(selected, |row| row.bg(theme.accent))
+                    .child(stripe(stripe_color))
                     .child(number(line.old))
                     .child(number(line.new))
                     .child(
@@ -1087,6 +1091,32 @@ fn tree_item(node: &diffreview::tree::Node) -> TreeItem {
         .children(node.children.iter().map(tree_item))
 }
 
+/// The narrow stripe at the left of every row: green beside an added line,
+/// red beside a removed one, transparent where nothing changed.
+fn stripe(color: Hsla) -> impl IntoElement {
+    div().w(px(STRIPE)).h_full().flex_none().bg(color)
+}
+
+/// What marks a line of the diff: a tint over the whole row, if any, the
+/// character in the marker's column, and the colour of the stripe at the
+/// left. A changed line is marked by its stripe alone, so that the code on it
+/// keeps the plain background.
+fn line_marks(
+    kind: LineKind,
+    theme: &gpui_kit::component::Theme,
+) -> (Option<Hsla>, &'static str, Hsla) {
+    match kind {
+        LineKind::Add => (None, "+", theme.success),
+        LineKind::Remove => (None, "-", theme.danger),
+        LineKind::Hunk => (
+            Some(theme.info.opacity(0.10)),
+            "",
+            Hsla::transparent_black(),
+        ),
+        LineKind::Context => (None, " ", Hsla::transparent_black()),
+    }
+}
+
 fn status_color(status: FileStatus, theme: &gpui_kit::component::Theme) -> Hsla {
     match status {
         FileStatus::Added => theme.success,
@@ -1280,6 +1310,29 @@ mod tests {
             (after - before - px(120.)).abs() < px(4.),
             "the diff now starts at {after:?}, was {before:?}"
         );
+    }
+
+    #[test]
+    fn a_changed_line_is_marked_by_a_stripe_not_a_tinted_row() {
+        use diffreview::LineKind;
+        use gpui_kit::Hsla;
+        use gpui_kit::component::Theme;
+
+        let theme = Theme::default();
+        let (background, marker, mark) = super::line_marks(LineKind::Add, &theme);
+        assert_eq!(background, None, "no tint over an added line");
+        assert_eq!(marker, "+");
+        assert_eq!(mark, theme.success);
+
+        let (background, marker, mark) = super::line_marks(LineKind::Remove, &theme);
+        assert_eq!(background, None, "no tint over a removed line");
+        assert_eq!(marker, "-");
+        assert_eq!(mark, theme.danger);
+
+        for kind in [LineKind::Context, LineKind::Hunk] {
+            let (_, _, mark) = super::line_marks(kind, &theme);
+            assert_eq!(mark, Hsla::transparent_black(), "no stripe for {kind:?}");
+        }
     }
 
     #[gpui_kit::test]

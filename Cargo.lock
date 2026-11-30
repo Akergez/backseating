@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "backseating"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "ashpd",
  "diffreview",
@@ -1482,7 +1482,7 @@ dependencies = [
 
 [[package]]
 name = "diffreview"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -1491,7 +1491,7 @@ dependencies = [
 
 [[package]]
 name = "diffreview-ui"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "diffreview",
  "dirs 6.0.0",
